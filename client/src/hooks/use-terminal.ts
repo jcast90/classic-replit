@@ -71,19 +71,29 @@ export function useTerminal({ replId, terminalRef }: UseTerminalProps) {
     ws.onopen = () => {
       console.log('WebSocket connected');
       setIsConnected(true);
-      xtermRef.current?.write('Connected to Replit Clone container...\n');
+      if (xtermRef.current) {
+        xtermRef.current.clear();
+        xtermRef.current.write('Connected to Replit Clone container...\r\n');
+      }
     };
 
     ws.onerror = (error) => {
       console.error('WebSocket error:', error);
-      xtermRef.current?.write('WebSocket error: ' + error + '\n');
+      xtermRef.current?.write('WebSocket error: ' + error + '\r\n');
     };
 
     ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
         if (msg.type === 'output' && xtermRef.current) {
-          xtermRef.current.write(msg.data);
+          // Ensure lines end with proper carriage return + line feed
+          let output = msg.data;
+          if (!output.endsWith('\n')) {
+            output += '\r\n';
+          } else if (!output.endsWith('\r\n')) {
+            output = output.replace(/\n/g, '\r\n');
+          }
+          xtermRef.current.write(output);
         }
       } catch (e) {
         console.error('Failed to parse WS message', e);
@@ -92,7 +102,7 @@ export function useTerminal({ replId, terminalRef }: UseTerminalProps) {
 
     ws.onclose = () => {
       setIsConnected(false);
-      xtermRef.current?.write('\nConnection lost. Reconnecting...\n');
+      xtermRef.current?.write('\r\nConnection lost. Reconnecting...\r\n');
       // Simple reconnect logic could go here
     };
 
