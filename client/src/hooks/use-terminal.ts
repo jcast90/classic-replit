@@ -71,7 +71,7 @@ export function useTerminal({ replId, terminalRef }: UseTerminalProps) {
     ws.onopen = () => {
       console.log('WebSocket connected');
       setIsConnected(true);
-      xtermRef.current?.writeln('\x1b[32mConnected to Replit Clone container...\x1b[0m\r\n');
+      xtermRef.current?.writeln('Connected to Replit Clone container...\r\n');
     };
 
     ws.onerror = (error) => {
@@ -92,7 +92,7 @@ export function useTerminal({ replId, terminalRef }: UseTerminalProps) {
 
     ws.onclose = () => {
       setIsConnected(false);
-      xtermRef.current?.writeln('\r\n\x1b[31mConnection lost. Reconnecting...\x1b[0m\r\n');
+      xtermRef.current?.writeln('\r\nConnection lost. Reconnecting...\r\n');
       // Simple reconnect logic could go here
     };
 

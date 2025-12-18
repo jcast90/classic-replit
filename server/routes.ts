@@ -118,7 +118,7 @@ export async function registerRoutes(
             await fs.promises.writeFile(path.join(tempDir, file.name), file.content);
           }
 
-          ws.send(JSON.stringify({ type: 'output', data: `\x1b[36m$ Running ${repl.language}...\x1b[0m\n` }));
+          ws.send(JSON.stringify({ type: 'output', data: `$ Running ${repl.language}...\n` }));
 
           let command = '';
           let args: string[] = [];
@@ -148,7 +148,7 @@ export async function registerRoutes(
                   ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
                 });
               }).catch((err) => {
-                ws.send(JSON.stringify({ type: 'output', data: `\x1b[31mCompilation error: ${err.message}\x1b[0m\n` }));
+                ws.send(JSON.stringify({ type: 'output', data: `Compilation error: ${err.message}\n` }));
               });
               command = 'java';
               args = ['Main'];
@@ -165,7 +165,7 @@ export async function registerRoutes(
                   ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
                 });
               }).catch((err) => {
-                ws.send(JSON.stringify({ type: 'output', data: `\x1b[31mCompilation error: ${err.message}\x1b[0m\n` }));
+                ws.send(JSON.stringify({ type: 'output', data: `Compilation error: ${err.message}\n` }));
               });
               command = './main';
               args = [];
@@ -184,7 +184,7 @@ export async function registerRoutes(
             });
 
             process.on('close', (code) => {
-              ws.send(JSON.stringify({ type: 'output', data: `\n\x1b[33m$ Process exited with code ${code}\x1b[0m\n` }));
+              ws.send(JSON.stringify({ type: 'output', data: `\n$ Process exited with code ${code}\n` }));
               // Cleanup
               if (tempDir) {
                 fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
@@ -194,7 +194,7 @@ export async function registerRoutes(
             });
 
             process.on('error', (err) => {
-              ws.send(JSON.stringify({ type: 'output', data: `\x1b[31mError: ${err.message}\x1b[0m\n` }));
+              ws.send(JSON.stringify({ type: 'output', data: `Error: ${err.message}\n` }));
             });
           }
         } else if (data.type === 'input' && process?.stdin) {
