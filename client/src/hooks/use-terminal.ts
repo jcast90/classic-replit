@@ -62,14 +62,21 @@ export function useTerminal({ replId, terminalRef }: UseTerminalProps) {
     if (!replId) return;
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/repl/${replId}`;
+    const wsUrl = `${protocol}//${window.location.host}/ws/repl?id=${replId}`;
     
+    console.log('Connecting to WebSocket:', wsUrl);
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
     ws.onopen = () => {
+      console.log('WebSocket connected');
       setIsConnected(true);
       xtermRef.current?.writeln('\x1b[32mConnected to Replit Clone container...\x1b[0m\r\n');
+    };
+
+    ws.onerror = (error) => {
+      console.error('WebSocket error:', error);
+      xtermRef.current?.writeln('\r\n\x1b[31mWebSocket error: ' + error + '\x1b[0m\r\n');
     };
 
     ws.onmessage = (event) => {
@@ -97,7 +104,10 @@ export function useTerminal({ replId, terminalRef }: UseTerminalProps) {
 
   const runCommand = (command: string) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'input', data: command + '\r' }));
+      console.log('Running code');
+      wsRef.current.send(JSON.stringify({ type: 'run' }));
+    } else {
+      console.warn('WebSocket not connected. State:', wsRef.current?.readyState);
     }
   };
 

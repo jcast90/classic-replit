@@ -91,91 +91,118 @@ export async function registerRoutes(
     let tempDir: string | null = null;
 
     ws.on('message', async (message) => {
-      const data = JSON.parse(message.toString());
+      try {
+        const data = JSON.parse(message.toString());
 
-      if (data.type === 'run') {
-        if (process) {
-          process.kill();
-        }
+        if (data.type === 'run') {
+          // Kill previous process if running
+          if (process) {
+            process.kill();
+            process = null;
+          }
 
-        // Fetch Repl and Files
-        const repl = await storage.getRepl(Number(replId));
-        const files = await storage.getFiles(Number(replId));
+          // Fetch Repl and Files
+          const repl = await storage.getRepl(Number(replId));
+          const files = await storage.getFiles(Number(replId));
 
-        if (!repl) return;
+          if (!repl) {
+            ws.send(JSON.stringify({ type: 'output', data: 'Error: Repl not found\n' }));
+            return;
+          }
 
-        // Create temp dir
-        tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'repl-'));
-        
-        // Write files
-        for (const file of files) {
-          await fs.promises.writeFile(path.join(tempDir, file.name), file.content);
-        }
+          // Create temp dir
+          tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'repl-'));
+          
+          // Write files
+          for (const file of files) {
+            await fs.promises.writeFile(path.join(tempDir, file.name), file.content);
+          }
 
-        let command = '';
-        let args: string[] = [];
+          ws.send(JSON.stringify({ type: 'output', data: `\x1b[36m$ Running ${repl.language}...\x1b[0m\n` }));
 
-        switch (repl.language) {
+          let command = '';
+          let args: string[] = [];
+
+          switch (repl.language) {
             case 'nodejs':
-                command = 'node';
-                args = ['index.js'];
-                break;
+              command = 'node';
+              args = ['index.js'];
+              break;
             case 'python':
-                command = 'python3';
-                args = ['main.py']; // Assuming main file
-                break;
+              command = 'python3';
+              args = ['main.py'];
+              break;
             case 'go':
-                command = 'go';
-                args = ['run', 'main.go'];
-                break;
+              command = 'go';
+              args = ['run', 'main.go'];
+              break;
             case 'java':
-                // Java needs compilation
-                await new Promise<void>((resolve, reject) => {
-                     const compile = spawn('javac', ['Main.java'], { cwd: tempDir! });
-                     compile.on('close', (code) => code === 0 ? resolve() : reject());
-                }).catch(() => {
-                    ws.send(JSON.stringify({ type: 'output', data: 'Compilation failed\n' }));
-                    return;
+              // Java needs compilation first
+              await new Promise<void>((resolve, reject) => {
+                const compile = spawn('javac', ['Main.java'], { cwd: tempDir });
+                compile.on('close', (code) => {
+                  if (code === 0) resolve();
+                  else reject(new Error(`Compilation failed with code ${code}`));
                 });
-                command = 'java';
-                args = ['Main'];
-                break;
+                compile.stderr.on('data', (data) => {
+                  ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
+                });
+              }).catch((err) => {
+                ws.send(JSON.stringify({ type: 'output', data: `\x1b[31mCompilation error: ${err.message}\x1b[0m\n` }));
+              });
+              command = 'java';
+              args = ['Main'];
+              break;
             case 'cpp':
-                await new Promise<void>((resolve, reject) => {
-                     const compile = spawn('clang++', ['main.cpp', '-o', 'main'], { cwd: tempDir! });
-                     compile.on('close', (code) => code === 0 ? resolve() : reject());
-                }).catch(() => {
-                    ws.send(JSON.stringify({ type: 'output', data: 'Compilation failed\n' }));
-                    return;
+              // C++ needs compilation first
+              await new Promise<void>((resolve, reject) => {
+                const compile = spawn('clang++', ['main.cpp', '-o', 'main'], { cwd: tempDir });
+                compile.on('close', (code) => {
+                  if (code === 0) resolve();
+                  else reject(new Error(`Compilation failed with code ${code}`));
                 });
-                command = './main';
-                args = [];
-                break;
-        }
+                compile.stderr.on('data', (data) => {
+                  ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
+                });
+              }).catch((err) => {
+                ws.send(JSON.stringify({ type: 'output', data: `\x1b[31mCompilation error: ${err.message}\x1b[0m\n` }));
+              });
+              command = './main';
+              args = [];
+              break;
+          }
 
-        if (command) {
+          if (command) {
             process = spawn(command, args, { cwd: tempDir });
             
             process.stdout.on('data', (data) => {
-                ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
+              ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
             });
 
             process.stderr.on('data', (data) => {
-                ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
+              ws.send(JSON.stringify({ type: 'output', data: data.toString() }));
             });
 
             process.on('close', (code) => {
-                 ws.send(JSON.stringify({ type: 'output', data: `\nProcess exited with code ${code}\n` }));
-                 // Cleanup
-                 if (tempDir) {
-                     fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
-                 }
+              ws.send(JSON.stringify({ type: 'output', data: `\n\x1b[33m$ Process exited with code ${code}\x1b[0m\n` }));
+              // Cleanup
+              if (tempDir) {
+                fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+                tempDir = null;
+              }
+              process = null;
             });
-        }
-      } else if (data.type === 'input') {
-          if (process) {
-              process.stdin.write(data.data);
+
+            process.on('error', (err) => {
+              ws.send(JSON.stringify({ type: 'output', data: `\x1b[31mError: ${err.message}\x1b[0m\n` }));
+            });
           }
+        } else if (data.type === 'input' && process?.stdin) {
+          process.stdin.write(data.data);
+        }
+      } catch (err) {
+        console.error('WebSocket message error:', err);
+        ws.send(JSON.stringify({ type: 'output', data: `\x1b[31mError: ${err}\x1b[0m\n` }));
       }
     });
 
