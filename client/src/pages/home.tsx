@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/use-auth";
 import { useRepls, useCreateRepl } from "@/hooks/use-repls";
@@ -189,11 +189,11 @@ function LandingPage() {
         </p>
         
         <div className="flex flex-col sm:flex-row gap-4 justify-center pt-8">
-          <Link href="/api/login">
+          <a href="/api/login">
             <Button size="lg" className="h-14 px-8 text-lg shadow-xl shadow-primary/20 hover:scale-105 transition-transform">
               Start Coding Now
             </Button>
-          </Link>
+          </a>
           <Button size="lg" variant="outline" className="h-14 px-8 text-lg hover:bg-white/5">
             View Documentation
           </Button>
